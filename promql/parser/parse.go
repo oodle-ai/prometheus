@@ -467,8 +467,10 @@ func (p *parser) newAggregateExpr(op Item, modifier, args Node) (ret *AggregateE
 
 	desiredArgs := 1
 	if ret.Op.IsAggregatorWithParam() {
-		if !EnableExperimentalFunctions && (ret.Op == LIMITK || ret.Op == LIMIT_RATIO) {
-			p.addParseErrf(ret.PositionRange(), "limitk() and limit_ratio() are experimental and must be enabled with --enable-feature=promql-experimental-functions")
+		// Oodle runs limitk for queries that move from VictoriaMetrics,
+		// so only limit_ratio needs the experimental functions.
+		if !EnableExperimentalFunctions && ret.Op == LIMIT_RATIO {
+			p.addParseErrf(ret.PositionRange(), "limit_ratio() is experimental and must be enabled with --enable-feature=promql-experimental-functions")
 			return
 		}
 		desiredArgs = 2
