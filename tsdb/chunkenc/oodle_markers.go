@@ -16,6 +16,7 @@ package chunkenc
 import (
 	"math"
 
+	"github.com/prometheus/prometheus/model/histogram"
 	"github.com/prometheus/prometheus/model/value"
 )
 
@@ -31,4 +32,23 @@ const oodleResetNaN uint64 = 0x7ff0000000000033
 // of the chunk, which fails the query with io.EOF.
 func isBucketlessMarker(sum float64) bool {
 	return value.IsStaleNaN(sum) || math.Float64bits(sum) == oodleResetNaN
+}
+
+// markerFloatHistogram returns the histogram of a marker sample. It takes
+// over the arrays of fh, which the caller gives for reuse. A marker in a
+// histogram of its own made the caller lose those arrays, and the sample
+// after each marker allocated all of them again.
+func markerFloatHistogram(fh *histogram.FloatHistogram, sum float64) *histogram.FloatHistogram {
+	if fh == nil {
+		return &histogram.FloatHistogram{Sum: sum}
+	}
+	*fh = histogram.FloatHistogram{
+		Sum:             sum,
+		PositiveSpans:   fh.PositiveSpans[:0],
+		NegativeSpans:   fh.NegativeSpans[:0],
+		PositiveBuckets: fh.PositiveBuckets[:0],
+		NegativeBuckets: fh.NegativeBuckets[:0],
+		CustomValues:    fh.CustomValues[:0],
+	}
+	return fh
 }

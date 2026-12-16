@@ -854,7 +854,7 @@ func (it *histogramIterator) AtHistogram(h *histogram.Histogram) (int64, *histog
 // next sample from the changed deltas.
 func (it *histogramIterator) AtFloatHistogram(fh *histogram.FloatHistogram) (int64, *histogram.FloatHistogram) {
 	if isBucketlessMarker(it.sum) {
-		return it.t, &histogram.FloatHistogram{Sum: it.sum}
+		return it.t, markerFloatHistogram(fh, it.sum)
 	}
 	if fh == nil {
 		// Every read without a destination gets arrays of its own,

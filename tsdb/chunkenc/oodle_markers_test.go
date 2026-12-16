@@ -113,3 +113,65 @@ func TestFloatHistogramResetMarkerAfterSamples(t *testing.T) {
 	require.NoError(t, it.Err())
 	require.Equal(t, 11, n)
 }
+
+// A reader gives one histogram to every read. A marker must come back in
+// it with no observations, keep its arrays for the next sample, and leave
+// nothing of the sample before it.
+func TestMarkerReusesTheFloatHistogramOfTheCaller(t *testing.T) {
+	marker := math.Float64frombits(oodleResetNaN)
+	for name, newChunk := range map[string]func(t *testing.T) Chunk{
+		"histogram": func(t *testing.T) Chunk {
+			c := NewHistogramChunk()
+			app, err := c.Appender()
+			require.NoError(t, err)
+			_, _, _, err = app.AppendHistogram(nil, 1, markerTestHistogram(4), false)
+			require.NoError(t, err)
+			_, _, _, err = app.AppendHistogram(nil, 2, &histogram.Histogram{Sum: marker}, false)
+			require.NoError(t, err)
+			return c
+		},
+		"float histogram": func(t *testing.T) Chunk {
+			c := NewFloatHistogramChunk()
+			app, err := c.Appender()
+			require.NoError(t, err)
+			_, _, _, err = app.AppendFloatHistogram(nil, 1, markerTestHistogram(4).ToFloat(nil), false)
+			require.NoError(t, err)
+			_, _, _, err = app.AppendFloatHistogram(nil, 2, &histogram.FloatHistogram{Sum: marker}, false)
+			require.NoError(t, err)
+			return c
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			it := newChunk(t).Iterator(nil)
+			require.NotEqual(t, ValNone, it.Next())
+			_, fh := it.AtFloatHistogram(&histogram.FloatHistogram{})
+			want := fh.Copy()
+			buckets := cap(fh.PositiveBuckets)
+			require.Positive(t, buckets)
+
+			require.NotEqual(t, ValNone, it.Next())
+			ts, got := it.AtFloatHistogram(fh)
+			require.Equal(t, int64(2), ts)
+			require.Same(t, fh, got)
+			require.Equal(t, oodleResetNaN, math.Float64bits(got.Sum))
+			require.Zero(t, got.Count)
+			require.Zero(t, got.ZeroCount)
+			require.Zero(t, got.Schema)
+			require.Zero(t, got.CounterResetHint)
+			require.Empty(t, got.PositiveSpans)
+			require.Empty(t, got.PositiveBuckets)
+			require.Equal(t, buckets, cap(got.PositiveBuckets))
+			require.Zero(t, testing.AllocsPerRun(10, func() { it.AtFloatHistogram(fh) }))
+
+			// A read with no destination still gets a histogram of its own.
+			_, own := it.AtFloatHistogram(nil)
+			require.NotSame(t, fh, own)
+
+			// The next sample in the same histogram reads as in a new one.
+			it = newChunk(t).Iterator(nil)
+			require.NotEqual(t, ValNone, it.Next())
+			_, again := it.AtFloatHistogram(fh)
+			require.Equal(t, want, again)
+		})
+	}
+}

@@ -758,7 +758,7 @@ func (it *floatHistogramIterator) AtHistogram(*histogram.Histogram) (int64, *his
 
 func (it *floatHistogramIterator) AtFloatHistogram(fh *histogram.FloatHistogram) (int64, *histogram.FloatHistogram) {
 	if isBucketlessMarker(it.sum.value) {
-		return it.t, &histogram.FloatHistogram{Sum: it.sum.value}
+		return it.t, markerFloatHistogram(fh, it.sum.value)
 	}
 	if fh == nil {
 		it.atFloatHistogramCalled = true
